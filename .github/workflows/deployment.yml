@@ -16,10 +16,12 @@ jobs:
           cat >> .env <<'EOF'
           DB_VOLUME=disposable_external_volume
           DB_NAME=disposable
-          DB_INFRA_USER=infra
-          DB_INFRA_PASSWORD=disposable
-          CORE_DATABASE_URL=postgres://core_api:disposable@postgres:5432/disposable?sslmode=disable
-          ADMIN_DATABASE_URL=postgres://admin_api:disposable@postgres:5432/disposable?sslmode=disable
+          DB_USER=postgres
+          DB_PASSWORD=disposable
+          DB_CORE_USER=core_api
+          DB_CORE_PASSWORD=disposable-core
+          DB_ADMIN_USER=admin_api
+          DB_ADMIN_PASSWORD=disposable-admin
           OTP_KEY=disposable-validation-only
           EOF
           docker compose config -q
@@ -37,3 +39,6 @@ jobs:
       - name: Check independent gateway transport
         run: |
           docker compose config --format json | python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]; assert "network_mode" not in s["gateway"]; assert not s["core"].get("ports"); assert s["core"]["environment"]["DEV_GATEWAY_SOCKET"]=="/run/platform/core.sock"; assert s["admin"]["environment"]["HIGO_CORE_URL"]=="http://gateway:8082"; assert "private" not in s["core"]["networks"]'
+      - name: Check credential separation
+        run: |
+          docker compose --profile tools config --format json | python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]; c=s["core"]["environment"]; a=s["admin"]["environment"]; m=s["migrate"]["environment"]; assert "DB_PASSWORD" not in c and "DB_PASSWORD" not in a; assert "DB_ADMIN_PASSWORD" not in c and "DB_CORE_PASSWORD" not in a; assert all(k in m for k in ("DB_PASSWORD","DB_CORE_PASSWORD","DB_ADMIN_PASSWORD")); assert not any("NOMINATIM" in k for k in a)'

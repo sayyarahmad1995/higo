@@ -1,3 +1,7 @@
+# Historical transition instructions
+
+These instructions describe the previous URL-based deployment contract. Use the matching older revision, not the current fresh-install template. See FRESH_INSTALL.md for the new installation.
+
 # Existing deployment transition
 
 This initial milestone targets an already provisioned shared database, not a fresh installation. No schema/role/database rename is attempted. Reuse the exact existing volume, database name, login roles and encryption keys. Review the existing application revisions and ensure their migrations have already been applied. Configure source paths to local checkouts. Do not put private code or secrets into this repository.

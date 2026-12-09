@@ -1,26 +1,19 @@
 # Platform deployment
 
-One development Compose project orchestrates independently maintained Core and Admin applications and a shared PostgreSQL/PostGIS database. Application source and secrets are not included. The operator-facing settings are brand-neutral; compatibility mappings preserve the existing application contracts and database identifiers. Branding customization is out of scope.
+Local development orchestration for independent Core and Admin applications. Requires Docker Compose v2, Git, Bash and compatible application source checkouts. No private source or secrets are included.
 
-## Requirements
+## Fresh installation
 
-Docker Engine with Compose v2, existing compatible Core and Admin source checkouts, and an already provisioned/migrated external database volume. Choose reviewed application revisions privately. This repository does not clone or publish private source or contain private repository credentials.
-
-Copy `.env.example` to `.env` and populate existing configuration. Read [transition instructions](docs/TRANSITION.md) before running anything against an existing deployment.
+Read [fresh installation](docs/FRESH_INSTALL.md) before creating a volume. Copy .env.example to .env, set source paths and populate secrets. Use distinct runtime accounts. The explicit Core migrator provisions roles, schemas and extensions using the configured PostgreSQL administrator, applies immutable migration history and installs explicit permissions. Runtime services receive only their own credentials. No automatic migration on normal startup. Nominatim is not configured.
 
 ```sh
-cp -n .env.example .env
-chmod 600 .env
-docker compose config -q
-# Only after completing the transition preflight:
+docker volume create platform_data
+docker compose up -d --wait postgres
+docker compose --profile tools run --rm --build migrate
 docker compose up -d --build --wait
-docker compose ps
+docker compose run --rm -it admin bootstrap --email admin@example.com --name "Platform Administrator"
 ```
 
-Daily start: `docker compose up -d --wait`. Stop: `docker compose stop`. No migration or bootstrap on startup. Explicit migrations use the tools profile and separate migration role. Never run two PostgreSQL containers on the same volume. Do not delete volumes. This is not a production deployment: development OTPs, HTTP, and non-Secure cookies are intentionally limited to a trusted local environment. Production requires a separate reviewed TLS/mTLS, ingress and secrets design.
+The volume name above must match DB_VOLUME. Never create an empty replacement volume for an existing deployment. Existing legacy installations use the previous compatible release; this version is for a fresh database. Preserve backups and do not delete existing data to work around a provisioning failure.
 
-## Local gateway lifecycle
-
-The Core listener remains loopback-only; an optional development Unix socket on the dedicated core_socket volume connects the independent gateway. No other service receives that mount. The host Core port belongs to the gateway. Admin reaches the private gateway port on the private network. This requires Core source with Unix socket support and Admin source with graceful shutdown support. Update all three checkouts before rebuilding. The local socket volume is disposable transport state, not database storage. Never mount it in unrelated containers. Only one Core process may own the socket. A gateway started before Core can return 502 until the socket becomes available; it does not depend on Core's container network namespace to start.
-
-For the namespace-to-socket upgrade, stop gateway before recreating Core, rebuild Core and Admin, and recreate gateway and frontend. Keep the database running and do not apply migrations. See docs/TRANSITION.md.
+Daily operation: docker compose up -d --wait, docker compose ps, docker compose stop. The Core gateway connects through a dedicated Unix socket, retaining loopback-only Core TCP. Admin communicates through the private gateway port. This is not production TLS/mTLS or secrets management.

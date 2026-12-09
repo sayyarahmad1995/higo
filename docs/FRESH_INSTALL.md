@@ -1,0 +1,16 @@
+# Fresh development installation
+
+This contract is for a fresh isolated PostgreSQL cluster. Use reviewed Core and Admin revisions supporting DB_* runtime configuration and administrator-driven provisioning. Do not point this revision at the legacy database or reuse its role names. Historical SQL and checksums remain intact, including internal historical NOLOGIN grant/owner group names.
+
+1. Copy .env.example to .env and protect the file. Use three distinct usernames and independent strong passwords; quote Compose literals appropriately. Configure local source paths. Generate persistent 32-byte Base64 OTP and optional document/geography keys using trusted randomness. No OSM configuration.
+2. Explicitly create an empty named volume matching DB_VOLUME (docker volume create platform_data for the default). Inspect existing volumes first. The external volume contract prevents accidental automatic replacement.
+3. docker compose up -d --wait postgres
+4. docker compose --profile tools run --rm --build migrate
+5. Repeat the migration command to check idempotence. A failed command is a blocker; do not start the runtime or delete the database to conceal failures.
+6. docker compose up -d --build --wait
+7. docker compose run --rm -it admin bootstrap --email admin@example.com --name "Platform Administrator"
+8. Verify health, authenticated Admin login, geography, restricted role grants, private route isolation, Core independence and restart behavior.
+
+The administrator password is passed only to Postgres and the explicit migrator. Core and Admin each receive only their own login credentials. The migrator does not rotate passwords on repeat execution. Existing or conflicting role layouts must fail closed. The fresh provisioning path is development-only. Historical transition/recovery helpers refer to the old deployment and must not be used to populate the new template.
+
+Full role/ownership disaster recovery, production deployment and dependency lockfile hardening remain separate acceptance gates.

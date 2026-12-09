@@ -5,13 +5,13 @@ services:
   postgres:
     image: postgis/postgis:17-3.5
     environment:
-      POSTGRES_DB: ${DB_NAME:?Set existing database name}
-      POSTGRES_USER: ${DB_INFRA_USER:?Set existing infrastructure user}
-      POSTGRES_PASSWORD: ${DB_INFRA_PASSWORD:?Set existing infrastructure password}
+      POSTGRES_DB: ${DB_NAME:?Set database name}
+      POSTGRES_USER: ${DB_USER:?Set administrator username}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set administrator password}
     volumes:
       - database:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:${DB_HTTP_PORT:-5433}:5432"
+      - "127.0.0.1:${DB_HOST_PORT:-5433}:5432"
     networks:
       data:
         aliases: [postgres]
@@ -28,7 +28,14 @@ services:
     entrypoint: ["/usr/local/bin/higo-migrate"]
     environment:
       HIGO_ENV: development
-      DATABASE_URL: ${MIGRATION_DATABASE_URL:-}
+      DB_HOST: postgres
+      DB_NAME: ${DB_NAME:?Set database name}
+      DB_USER: ${DB_USER:?Set administrator username}
+      DB_PASSWORD: ${DB_PASSWORD:?Set administrator password}
+      DB_CORE_USER: ${DB_CORE_USER:?Set Core username}
+      DB_CORE_PASSWORD: ${DB_CORE_PASSWORD:?Set Core password}
+      DB_ADMIN_USER: ${DB_ADMIN_USER:?Set Admin username}
+      DB_ADMIN_PASSWORD: ${DB_ADMIN_PASSWORD:?Set Admin password}
     depends_on:
       postgres:
         condition: service_healthy
@@ -41,7 +48,10 @@ services:
       HIGO_ENV: development
       HIGO_LISTEN_ADDR: 127.0.0.1:8080
       DEV_GATEWAY_SOCKET: /run/platform/core.sock
-      DATABASE_URL: ${CORE_DATABASE_URL:?Set restricted Core database URL}
+      DB_HOST: postgres
+      DB_NAME: ${DB_NAME:?Set database name}
+      DB_CORE_USER: ${DB_CORE_USER:?Set Core username}
+      DB_CORE_PASSWORD: ${DB_CORE_PASSWORD:?Set Core password}
       HIGO_OTP_KEY: ${OTP_KEY:?Set existing OTP key}
       HIGO_DRIVER_DOCUMENT_KEY: ${DOCUMENT_ENCRYPTION_KEY:-}
       HIGO_CORE_GEO_READ_TOKEN: ${GEO_READ_TOKEN:-}
@@ -85,15 +95,16 @@ services:
       HIGO_ADMIN_ENV: development
       HIGO_ADMIN_ADDR: 0.0.0.0:8090
       HIGO_ADMIN_ORIGIN: http://localhost:${ADMIN_HTTP_PORT:-8090}
-      DATABASE_URL: ${ADMIN_DATABASE_URL:?Set restricted Admin database URL}
+      DB_HOST: postgres
+      DB_NAME: ${DB_NAME:?Set database name}
+      DB_ADMIN_USER: ${DB_ADMIN_USER:?Set Admin username}
+      DB_ADMIN_PASSWORD: ${DB_ADMIN_PASSWORD:?Set Admin password}
       HIGO_CORE_URL: http://gateway:8082
       HIGO_CORE_HEALTH_PATH: /healthz
       HIGO_GEOGRAPHY_DEV_ENABLED: ${GEOGRAPHY_ENABLED:-false}
       HIGO_CORE_GEO_READ_TOKEN: ${GEO_READ_TOKEN:-}
       HIGO_CORE_GEO_WRITE_TOKEN: ${GEO_WRITE_TOKEN:-}
       HIGO_GOOGLE_MAPS_BROWSER_KEY: ${MAPS_BROWSER_KEY:-}
-      HIGO_NOMINATIM_URL: ${NOMINATIM_URL:-}
-      HIGO_NOMINATIM_USER_AGENT: ${NOMINATIM_USER_AGENT:-}
       HIGO_CORE_REVIEW_READ_TOKEN: ${REVIEW_READ_TOKEN:-}
       HIGO_CORE_REVIEW_DECIDE_TOKEN: ${REVIEW_WRITE_TOKEN:-}
     depends_on:
