@@ -97,6 +97,19 @@ jobs:
           bash scripts/backup.sh
           bundle="$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d)"
           bash scripts/verify-backup.sh "$bundle"
+          # Exercise persistent-volume recovery with the same trusted archive.
+          docker volume create backup_ci_recovered
+          source scripts/restore-volume.sh
+          restore_new_volume "$bundle" backup_ci_recovered "$(cat "$bundle/image-id")" postgres backup_ci
+          docker run -d --name backup-ci-recovered --network none --mount type=volume,source=backup_ci_recovered,target=/var/lib/postgresql/data "$(cat "$bundle/image-id")"
+          for i in $(seq 1 60); do
+            if docker exec backup-ci-recovered pg_isready -h 127.0.0.1 -U postgres -d backup_ci; then break; fi
+            sleep 1
+          done
+          docker exec -e PGPASSWORD=disposable_core backup-ci-recovered psql -XAt -h 127.0.0.1 -U core_ci -d backup_ci -c 'SELECT value FROM core.example' | grep -x fixture
+          if docker exec -e PGPASSWORD=wrong-password backup-ci-recovered psql -XAt -h 127.0.0.1 -U core_ci -d backup_ci -c 'SELECT 1'; then exit 1; fi
+          if docker exec -e PGPASSWORD=disposable_core backup-ci-recovered psql -XAt -h 127.0.0.1 -U core_ci -d backup_ci -c 'SELECT * FROM migration.schema_migrations'; then exit 1; fi
+          docker rm -f backup-ci-recovered
           # A genuine privilege mismatch must still be detected.
           sed -i '/^schema|core|/s/$/unexpected-grant/' "$bundle/inventory"
           (cd "$bundle"; sha256sum identity image-id image-ref globals.sql database.dump inventory archive-list deployment.env deployed-revisions deployment-revision > SHA256SUMS)
@@ -104,4 +117,5 @@ jobs:
       - if: always()
         run: |
           docker compose down
-          docker volume rm backup_ci_data || true
+          docker rm -f backup-ci-recovered || true
+          docker volume rm backup_ci_data backup_ci_recovered || true
