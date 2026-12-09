@@ -15,7 +15,7 @@ SELECT 'function',n.nspname,p.proname,pg_get_function_identity_arguments(p.oid),
 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
 WHERE n.nspname IN ('core','administration','migration') ORDER BY 2,3,4;
 SELECT 'default_acl',pg_get_userbyid(defaclrole),coalesce(nspname,''),defaclobjtype,defaclacl::text
-FROM pg_default_acl LEFT JOIN pg_namespace ON oid=defaclnamespace ORDER BY 2,3,4;
+FROM pg_default_acl LEFT JOIN pg_namespace ON pg_namespace.oid=defaclnamespace ORDER BY 2,3,4;
 SELECT 'extension',extname,extversion,nspname,pg_get_userbyid(extowner)
 FROM pg_extension JOIN pg_namespace ON pg_namespace.oid=extnamespace ORDER BY extname;
 SELECT 'ledger',version,name,domain,checksum,applied_at,execution_ms,applied_by,release_ref,historical_version,historical_checksum,reconciled_at
