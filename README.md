@@ -19,3 +19,7 @@ Daily operation: docker compose up -d --wait, docker compose ps, docker compose 
 Successful installation records the resolved Core and Admin commits in the ignored `.deployed-revisions` file. Branch/tag references are resolved when the installer runs; normal restarts do not fetch code. Use explicit `refs/heads/name` or `refs/tags/name` for ambiguous names.
 
 Both application Nginx instances remain containerized: Core gateway filters public/private routes over a Unix socket, and Admin frontend serves React and proxies its API. An existing host Nginx can optionally terminate HTTPS and forward to the loopback published ports; it is not modified by the installer.
+
+## Backups
+
+See [backup and recovery](docs/BACKUP_RECOVERY.md) for the full protected database backup and isolated restore verifier. Stop application writers before backing up. Never restore over a live database.
