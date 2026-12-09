@@ -43,3 +43,6 @@ jobs:
       - name: Check credential separation
         run: |
           docker compose --profile tools config --format json | python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]; c=s["core"]["environment"]; a=s["admin"]["environment"]; m=s["migrate"]["environment"]; assert "DB_PASSWORD" not in c and "DB_PASSWORD" not in a; assert "DB_ADMIN_PASSWORD" not in c and "DB_CORE_PASSWORD" not in a; assert all(k in m for k in ("DB_PASSWORD","DB_CORE_PASSWORD","DB_ADMIN_PASSWORD")); assert not any("NOMINATIM" in k for k in a)'
+
+      - name: Test branch tag and commit resolution
+        run: bash scripts/test-source-ref.sh
