@@ -5,26 +5,14 @@ set -euo pipefail
 umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source scripts/source-ref.sh
+source scripts/deployment-settings.sh
 [[ $# -eq 0 ]] || { echo "Usage: bash scripts/deploy.sh" >&2; exit 2; }
 [[ -f .env && ! -L .env ]] || { echo "Create .env from .env.example first." >&2; exit 1; }
 mkdir .deploy.lock || { echo "Deployment lock exists; verify no installer is running." >&2; exit 1; }
 trap 'rm -f .deploy.lock/revisions; rmdir .deploy.lock' EXIT
 # Parse via Compose itself, using its environment output without displaying it.
 # Only nonsecret source/project settings are passed out of the parser.
-settings="$(docker compose config --environment | docker run --rm -i --network none python:3.13-alpine python -c '
-import sys,re
-env=dict(line.rstrip("\n").split("=",1) for line in sys.stdin if "=" in line)
-keys=["CORE_REPO_URL","CORE_REPO_REF","ADMIN_REPO_URL","ADMIN_REPO_REF","DB_VOLUME","COMPOSE_PROJECT_NAME","CORE_SOURCE_DIR","ADMIN_SOURCE_DIR"]
-for k in keys:
- v=env.get(k,"")
- if not v or any(c in v for c in "\r\n"): raise SystemExit("Missing or invalid "+k)
- if k.endswith("_REF") and (v.startswith("-") or any(c.isspace() for c in v)): raise SystemExit("Invalid Git reference for "+k)
- if k.endswith("_URL") and not re.fullmatch(r"(?:https://[A-Za-z0-9.-]+/[A-Za-z0-9_./-]+|git@[A-Za-z0-9.-]+:[A-Za-z0-9_./-]+|ssh://git@[A-Za-z0-9.-]+/[A-Za-z0-9_./-]+)",v): raise SystemExit("Use a credential-free Git clone URL for "+k)
- if k in ("DB_VOLUME","COMPOSE_PROJECT_NAME") and not re.fullmatch("[a-z0-9][a-z0-9_-]*",v): raise SystemExit("Invalid "+k)
- if k=="CORE_SOURCE_DIR" and v!=".sources/core": raise SystemExit("Use .sources/core")
- if k=="ADMIN_SOURCE_DIR" and v!=".sources/admin": raise SystemExit("Use .sources/admin")
- print(v)
-')"
+settings="$(docker compose config --environment | read_deployment_settings CORE_REPO_URL CORE_REPO_REF ADMIN_REPO_URL ADMIN_REPO_REF DB_VOLUME COMPOSE_PROJECT_NAME CORE_SOURCE_DIR ADMIN_SOURCE_DIR)"
 mapfile -t cfg <<< "$settings"
 [[ ${#cfg[@]} -eq 8 ]] || exit 1
 volume="${cfg[4]}"

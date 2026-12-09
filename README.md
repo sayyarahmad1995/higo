@@ -1,6 +1,6 @@
 # Platform deployment
 
-Local development orchestration for independent Core and Admin applications. Requires Docker Compose v2, Git, Bash and compatible application source checkouts. No private source or secrets are included.
+Local development orchestration for independent Core and Admin applications. Requires Docker Engine, Docker Compose, Git and Bash (4.3+). The installer fetches compatible source checkouts. Neither host Python nor a Python image is required. No private source or secrets are included.
 
 ## Fresh installation
 
@@ -17,3 +17,5 @@ The installer creates DB_VOLUME only if it does not exist, and refuses an existi
 Daily operation: docker compose up -d --wait, docker compose ps, docker compose stop. The Core gateway connects through a dedicated Unix socket, retaining loopback-only Core TCP. Admin communicates through the private gateway port. This is not production TLS/mTLS or secrets management.
 
 Successful installation records the resolved Core and Admin commits in the ignored `.deployed-revisions` file. Branch/tag references are resolved when the installer runs; normal restarts do not fetch code. Use explicit `refs/heads/name` or `refs/tags/name` for ambiguous names.
+
+Both application Nginx instances remain containerized: Core gateway filters public/private routes over a Unix socket, and Admin frontend serves React and proxies its API. An existing host Nginx can optionally terminate HTTPS and forward to the loopback published ports; it is not modified by the installer.

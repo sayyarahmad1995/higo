@@ -46,3 +46,8 @@ jobs:
 
       - name: Test branch tag and commit resolution
         run: bash scripts/test-source-ref.sh
+
+      - name: Test Bash-only deployment configuration
+        run: |
+          bash scripts/test-deployment-settings.sh
+          ! grep -E 'python:|docker run' scripts/deploy.sh scripts/preflight.sh
