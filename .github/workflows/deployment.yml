@@ -106,8 +106,12 @@ jobs:
             if docker exec backup-ci-recovered pg_isready -h 127.0.0.1 -U postgres -d backup_ci; then break; fi
             sleep 1
           done
+          docker exec backup-ci-recovered psql -XAt -v ON_ERROR_STOP=1 -U postgres -d backup_ci -c "SELECT count(*) FROM pg_hba_file_rules WHERE type LIKE 'host%' AND auth_method <> 'scram-sha-256'" | grep -x 0
+          docker exec -e PGPASSWORD=disposable_admin backup-ci-recovered psql -XAt -h 127.0.0.1 -U postgres -d backup_ci -c 'SELECT 1' | grep -x 1
           docker exec -e PGPASSWORD=disposable_core backup-ci-recovered psql -XAt -h 127.0.0.1 -U core_ci -d backup_ci -c 'SELECT value FROM core.example' | grep -x fixture
-          if docker exec -e PGPASSWORD=wrong-password backup-ci-recovered psql -XAt -h 127.0.0.1 -U core_ci -d backup_ci -c 'SELECT 1'; then exit 1; fi
+          if docker exec -e PGPASSWORD=wrong-password backup-ci-recovered psql -XAt -h 127.0.0.1 -U core_ci -d backup_ci -c 'SELECT 1' > /tmp/recovery-auth-error 2>&1; then echo 'Incorrect password accepted' >&2; exit 1; fi
+          grep -F 'password authentication failed' /tmp/recovery-auth-error
+          docker exec -e PGPASSWORD=disposable_admin_api backup-ci-recovered psql -XAt -h 127.0.0.1 -U admin_ci -d backup_ci -c 'SELECT 1' | grep -x 1
           if docker exec -e PGPASSWORD=disposable_core backup-ci-recovered psql -XAt -h 127.0.0.1 -U core_ci -d backup_ci -c 'SELECT * FROM migration.schema_migrations'; then exit 1; fi
           docker rm -f backup-ci-recovered
           # A genuine privilege mismatch must still be detected.

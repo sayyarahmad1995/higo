@@ -30,6 +30,15 @@ restore_new_volume() (
  docker exec -i "$cid" pg_restore --exit-on-error --create -U "$admin" -d postgres < "$bundle/database.dump"
  docker exec -i "$cid" psql -XAt -v ON_ERROR_STOP=1 -U "$admin" -d "$db" < scripts/database-inventory.sql > "$actual"
  diff -u "$bundle/inventory" "$actual"
+ # initdb may add loopback trust entries ahead of the appended host rule.
+ # Replace the entire HBA policy in this dedicated, newly restored cluster.
+ # Local socket access is retained for container-local maintenance only.
+ docker exec -i -u postgres "$cid" sh -ec 'umask 077; cat > "$PGDATA/pg_hba.conf.recovery"; mv "$PGDATA/pg_hba.conf.recovery" "$PGDATA/pg_hba.conf"' <<'HBA'
+local all all trust
+host all all 0.0.0.0/0 scram-sha-256
+host all all ::/0 scram-sha-256
+HBA
+ docker exec "$cid" psql -XAt -v ON_ERROR_STOP=1 -U "$admin" -d "$db" -c "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL" | grep -x 0 >/dev/null
  docker stop "$cid" >/dev/null
  docker rm "$cid" >/dev/null
  cid=""
