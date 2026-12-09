@@ -1,0 +1,32 @@
+name: Deployment contract
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose with disposable placeholders
+        run: |
+          cp .env.example .env
+          cat >> .env <<'EOF'
+          DB_VOLUME=disposable_external_volume
+          DB_NAME=disposable
+          DB_INFRA_USER=infra
+          DB_INFRA_PASSWORD=disposable
+          CORE_DATABASE_URL=postgres://core_api:disposable@postgres:5432/disposable?sslmode=disable
+          ADMIN_DATABASE_URL=postgres://admin_api:disposable@postgres:5432/disposable?sslmode=disable
+          OTP_KEY=disposable-validation-only
+          EOF
+          docker compose config -q
+          docker compose config --services | sort > /tmp/services
+          printf '%s\n' admin core frontend gateway postgres | sort | diff - /tmp/services
+          docker compose --profile tools config --services | grep -x migrate
+          git check-ignore .env
+      - name: Check external volume and loopback publishing
+        run: |
+          docker compose config --format json | python3 -c 'import json,sys; c=json.load(sys.stdin); assert c["volumes"]["database"]["external"]; assert all(p["host_ip"]=="127.0.0.1" for s in c["services"].values() for p in s.get("ports",[])); assert "admin" not in c["services"]["core"].get("depends_on",{}); assert "migrate" not in c["services"]'
