@@ -10,3 +10,9 @@ This initial milestone targets an already provisioned shared database, not a fre
 6. If the switch fails, stop the new stack completely, verify no running container mounts the volume, then restart the old database, Core and Admin in that order. Do not restore a backup over the existing database merely to roll back a Compose change. If migrations were applied separately, rollback requires a reviewed schema-compatible plan.
 
 No destructive restore command is provided. Backup, verified restore, fresh provisioning, image version pinning and production deployment will be separate tested steps. Use the existing Core migration authority only. Explicit migrations must be reviewed, backed up and run separately; never put a migrator password in a runtime URL.
+
+## Local helper commands
+
+Run from the deployment repository. For the existing three-project development layout, `python3 scripts/recover-config.py` fills an unchanged template (or creates .env from it). This assumes the original container names and default ports; custom layouts require manual configuration. Keep credentials in protected storage. WSL Windows-mounted files may not honor Unix permissions; prefer a Linux-home checkout or secure Windows ACLs.
+
+Run `bash scripts/preflight.sh` to validate the existing volume and build the applications without stopping old services. Run `bash scripts/backup-existing.sh` while the existing DB is running and application writes are quiesced. It creates a custom-format dump in Linux home and restores into a disposable network-isolated container using the same database image; compares migration ledger rows and records a checksum. This verifies logical restore, not full role/ownership recovery. Never remove the original volume. Do not proceed to cutover until verification succeeds.

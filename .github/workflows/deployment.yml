@@ -30,3 +30,7 @@ jobs:
       - name: Check external volume and loopback publishing
         run: |
           docker compose config --format json | python3 -c 'import json,sys; c=json.load(sys.stdin); assert c["volumes"]["database"]["external"]; assert all(p["host_ip"]=="127.0.0.1" for s in c["services"].values() for p in s.get("ports",[])); assert "admin" not in c["services"]["core"].get("depends_on",{}); assert "migrate" not in c["services"]'
+      - name: Validate operator script syntax
+        run: |
+          bash -n scripts/preflight.sh scripts/backup-existing.sh
+          python3 -m py_compile scripts/recover-config.py
