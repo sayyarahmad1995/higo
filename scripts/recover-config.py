@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from urllib.parse import urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,9 +34,17 @@ def main():
     template = (ROOT / ".env.example").read_text()
     if target.exists() and (target.is_symlink() or target.read_text() != template):
         raise SystemExit("Existing populated .env preserved; configure it manually.")
-    db = inspect("higo-shared-db-postgres-1")
-    core = inspect("higo-core-core-1")
-    admin = inspect("higo-admin-shared-admin-1")
+    if sys.argv[1:] == ["--inspect-stdin"]:
+        db, core, admin = json.load(sys.stdin)
+        expected = ("/higo-shared-db-postgres-1", "/higo-core-core-1", "/higo-admin-shared-admin-1")
+        if tuple(item["Name"] for item in (db, core, admin)) != expected:
+            raise ValueError("Unexpected source containers")
+    elif not sys.argv[1:]:
+        db = inspect("higo-shared-db-postgres-1")
+        core = inspect("higo-core-core-1")
+        admin = inspect("higo-admin-shared-admin-1")
+    else:
+        raise ValueError("Unknown recovery option")
     d, c, a = map(environment, (db, core, admin))
     mounts = [m for m in db["Mounts"] if m["Destination"] == "/var/lib/postgresql/data" and m["Type"] == "volume"]
     if len(mounts) != 1:

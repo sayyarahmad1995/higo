@@ -13,6 +13,8 @@ No destructive restore command is provided. Backup, verified restore, fresh prov
 
 ## Local helper commands
 
-Run from the deployment repository. For the existing three-project development layout, `python3 scripts/recover-config.py` fills an unchanged template (or creates .env from it). This assumes the original container names and default ports; custom layouts require manual configuration. Keep credentials in protected storage. WSL Windows-mounted files may not honor Unix permissions; prefer a Linux-home checkout or secure Windows ACLs.
+Run from the deployment repository. For the existing three-project development layout, `bash scripts/recover-config.sh` fills an unchanged template (or creates .env from it). This assumes the original container names and default ports; custom layouts require manual configuration. Keep credentials in protected storage. WSL Windows-mounted files may not honor Unix permissions; prefer a Linux-home checkout or secure Windows ACLs.
+
+The recovery wrapper and preflight use a disposable Python container, not a host Python installation. The wrapper passes inspect JSON via stdin, never mounts the Docker socket, and disables container networking. The first invocation may pull python:3.13-alpine. Do not run the wrapper with shell tracing enabled.
 
 Run `bash scripts/preflight.sh` to validate the existing volume and build the applications without stopping old services. Run `bash scripts/backup-existing.sh` while the existing DB is running and application writes are quiesced. It creates a custom-format dump in Linux home and restores into a disposable network-isolated container using the same database image; compares migration ledger rows and records a checksum. This verifies logical restore, not full role/ownership recovery. Never remove the original volume. Do not proceed to cutover until verification succeeds.
