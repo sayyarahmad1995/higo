@@ -4,16 +4,14 @@ Local development orchestration for independent Core and Admin applications. Req
 
 ## Fresh installation
 
-Read [fresh installation](docs/FRESH_INSTALL.md) before creating a volume. Copy .env.example to .env, set source paths and populate secrets. Use distinct runtime accounts. The explicit Core migrator provisions roles, schemas and extensions using the configured PostgreSQL administrator, applies immutable migration history and installs explicit permissions. Runtime services receive only their own credentials. No automatic migration on normal startup. Nominatim is not configured.
+Read [fresh installation](docs/FRESH_INSTALL.md) before creating a volume. Copy .env.example to .env, configure the repository clone URLs and reviewed commit SHAs, and populate secrets. Git must already have read access (SSH agent or credential helper). The installer fetches both repositories into ignored managed checkouts. Use distinct runtime accounts. The explicit Core migrator provisions roles, schemas and extensions using the configured PostgreSQL administrator, applies immutable migration history and installs explicit permissions. Runtime services receive only their own credentials. No automatic migration on normal startup. Nominatim is not configured.
 
 ```sh
-docker volume create platform_data
-docker compose up -d --wait postgres
-docker compose --profile tools run --rm --build migrate
-docker compose up -d --build --wait
+bash scripts/deploy.sh
+# One-time interactive administrator setup:
 docker compose run --rm -it admin bootstrap --email admin@example.com --name "Platform Administrator"
 ```
 
-The volume name above must match DB_VOLUME. Never create an empty replacement volume for an existing deployment. Existing legacy installations use the previous compatible release; this version is for a fresh database. Preserve backups and do not delete existing data to work around a provisioning failure.
+The installer creates DB_VOLUME only if it does not exist, and refuses an existing project or volume. It never removes resources. If it fails after creating storage, inspect and recover explicitly; do not blindly rerun or purge. Never create an empty replacement volume for an existing deployment. Existing legacy installations use the previous compatible release; this version is for a fresh database. Preserve backups and do not delete existing data to work around a provisioning failure.
 
 Daily operation: docker compose up -d --wait, docker compose ps, docker compose stop. The Core gateway connects through a dedicated Unix socket, retaining loopback-only Core TCP. Admin communicates through the private gateway port. This is not production TLS/mTLS or secrets management.

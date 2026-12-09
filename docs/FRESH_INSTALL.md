@@ -14,3 +14,7 @@ This contract is for a fresh isolated PostgreSQL cluster. Use reviewed Core and 
 The administrator password is passed only to Postgres and the explicit migrator. Core and Admin each receive only their own login credentials. The migrator does not rotate passwords on repeat execution. Existing or conflicting role layouts must fail closed. The fresh provisioning path is development-only. Historical transition/recovery helpers refer to the old deployment and must not be used to populate the new template.
 
 Full role/ownership disaster recovery, production deployment and dependency lockfile hardening remain separate acceptance gates.
+
+## Automated installation
+
+The preferred fresh installation entry point is `bash scripts/deploy.sh`. Configure CORE_REPO_URL, CORE_REPO_REF, ADMIN_REPO_URL and ADMIN_REPO_REF in .env. Use exact reviewed commit SHAs. Source code is fetched automatically using host Git credentials, into ignored .sources/core and .sources/admin directories. No manual application clones or pulls are required. Do not embed tokens in Git URLs. The script rejects an existing project or database volume and never purges data; a failed partial install requires explicit inspection. It builds all images before creating the volume, applies migrations explicitly, and waits for all services. Initial super-admin creation remains interactive to avoid storing application administrator passwords in deployment configuration. Daily restarts do not fetch or migrate. This is a development installer, not an unattended upgrade mechanism.

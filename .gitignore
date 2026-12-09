@@ -6,3 +6,5 @@ backups/
 *.backup
 *.pem
 *.key
+.sources/
+.deploy.lock/
