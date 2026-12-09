@@ -10,7 +10,7 @@ read_deployment_settings() {
   [[ "$line" == *=* ]] || continue
   key="${line%%=*}"
   case "$key" in
-   CORE_REPO_URL|CORE_REPO_REF|ADMIN_REPO_URL|ADMIN_REPO_REF|DB_VOLUME|COMPOSE_PROJECT_NAME|CORE_SOURCE_DIR|ADMIN_SOURCE_DIR)
+   CORE_REPO_URL|CORE_REPO_REF|ADMIN_REPO_URL|ADMIN_REPO_REF|DB_VOLUME|COMPOSE_PROJECT_NAME|CORE_SOURCE_DIR|ADMIN_SOURCE_DIR|CORE_HTTP_PORT|ADMIN_HTTP_PORT|DB_HOST_PORT)
     [[ ! -v "values[$key]" ]] || { echo "Duplicate setting: $key" >&2; return 1; }
     values[$key]="${line#*=}"
     ;;
@@ -18,7 +18,7 @@ read_deployment_settings() {
  done
  for key in "${keys[@]}"; do
   case "$key" in
-   CORE_REPO_URL|CORE_REPO_REF|ADMIN_REPO_URL|ADMIN_REPO_REF|DB_VOLUME|COMPOSE_PROJECT_NAME|CORE_SOURCE_DIR|ADMIN_SOURCE_DIR) ;;
+   CORE_REPO_URL|CORE_REPO_REF|ADMIN_REPO_URL|ADMIN_REPO_REF|DB_VOLUME|COMPOSE_PROJECT_NAME|CORE_SOURCE_DIR|ADMIN_SOURCE_DIR|CORE_HTTP_PORT|ADMIN_HTTP_PORT|DB_HOST_PORT) ;;
    *) return 1 ;;
   esac
   value="${values[$key]:-}"
@@ -27,6 +27,7 @@ read_deployment_settings() {
    *_URL) [[ "$value" =~ $url_pattern ]] || { echo "Use a credential-free Git clone URL for $key" >&2; return 1; };;
    *_REF) [[ "$value" != -* && ! "$value" =~ [[:space:]] ]] || { echo "Invalid Git reference for $key" >&2; return 1; };;
    DB_VOLUME|COMPOSE_PROJECT_NAME) [[ "$value" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "Invalid $key" >&2; return 1; };;
+   CORE_HTTP_PORT|ADMIN_HTTP_PORT|DB_HOST_PORT) [[ "$value" =~ ^[1-9][0-9]{0,4}$ ]] && (( value <= 65535 )) || { echo "Invalid $key" >&2; return 1; };;
    CORE_SOURCE_DIR) [[ "$value" == .sources/core ]] || { echo "Use .sources/core" >&2; return 1; };;
    ADMIN_SOURCE_DIR) [[ "$value" == .sources/admin ]] || { echo "Use .sources/admin" >&2; return 1; };;
   esac
