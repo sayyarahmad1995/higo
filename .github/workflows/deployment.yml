@@ -97,6 +97,10 @@ jobs:
           bash scripts/backup.sh
           bundle="$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d)"
           bash scripts/verify-backup.sh "$bundle"
+          # A genuine privilege mismatch must still be detected.
+          sed -i '/^schema|core|/s/$/unexpected-grant/' "$bundle/inventory"
+          (cd "$bundle"; sha256sum identity image-id image-ref globals.sql database.dump inventory archive-list deployment.env deployed-revisions deployment-revision > SHA256SUMS)
+          if bash scripts/verify-backup.sh "$bundle"; then echo 'Unexpected inventory mismatch accepted' >&2; exit 1; fi
       - if: always()
         run: |
           docker compose down
