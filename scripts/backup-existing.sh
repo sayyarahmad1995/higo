@@ -15,12 +15,13 @@ docker exec "$source_container" sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRE
 test -s "$dump"
 docker exec -i "$source_container" pg_restore -l < "$dump" >/dev/null
 image="$(docker inspect --format '{{.Image}}' "$source_container")"
-docker run -d --name "$verify" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=restore_check "$image" >/dev/null
+docker run -d --name "$verify" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=postgres "$image" >/dev/null
 for i in $(seq 1 60); do
-  if docker exec "$verify" pg_isready -h 127.0.0.1 -U postgres -d restore_check >/dev/null 2>&1; then break; fi
+  if docker exec "$verify" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then break; fi
   sleep 1
 done
-docker exec "$verify" pg_isready -h 127.0.0.1 -U postgres -d restore_check >/dev/null
+docker exec "$verify" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null
+docker exec "$verify" createdb -U postgres -T template0 restore_check
 docker exec -i "$verify" pg_restore --exit-on-error --no-owner --no-privileges -U postgres -d restore_check < "$dump"
 # Compare exact ledger rows and table counts where present. Writes must be
 # quiesced for a meaningful comparison; this is an isolated restore only.
