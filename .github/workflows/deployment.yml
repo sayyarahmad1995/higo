@@ -51,3 +51,53 @@ jobs:
         run: |
           bash scripts/test-deployment-settings.sh
           ! grep -E 'python:|docker run' scripts/deploy.sh scripts/preflight.sh
+
+  backup-restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create disposable database fixture
+        run: |
+          cp .env.example .env
+          cat >> .env <<'EOF'
+          DB_VOLUME=backup_ci_data
+          DB_NAME=backup_ci
+          DB_USER=postgres
+          DB_PASSWORD=disposable_admin
+          DB_CORE_USER=core_ci
+          DB_CORE_PASSWORD=disposable_core
+          DB_ADMIN_USER=admin_ci
+          DB_ADMIN_PASSWORD=disposable_admin_api
+          OTP_KEY=disposable
+          EOF
+          docker volume create backup_ci_data
+          docker compose up -d --wait postgres
+          docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d backup_ci <<'SQL'
+          CREATE ROLE core_owner NOLOGIN;
+          CREATE ROLE core_ci LOGIN PASSWORD 'disposable_core';
+          CREATE ROLE admin_ci LOGIN PASSWORD 'disposable_admin_api';
+          GRANT core_owner TO postgres;
+          CREATE SCHEMA core AUTHORIZATION core_owner;
+          CREATE SCHEMA administration;
+          CREATE SCHEMA migration;
+          REVOKE ALL ON SCHEMA core,administration,migration FROM PUBLIC;
+          SET ROLE core_owner;
+          CREATE TABLE core.example(id bigint GENERATED ALWAYS AS IDENTITY, value text);
+          INSERT INTO core.example(value) VALUES ('fixture');
+          GRANT SELECT ON core.example TO core_ci;
+          RESET ROLE;
+          GRANT USAGE ON SCHEMA core TO core_ci;
+          CREATE TABLE migration.schema_migrations(version bigint,name text,domain text,checksum text,applied_at timestamptz,execution_ms bigint,applied_by text,release_ref text,historical_version text,historical_checksum text,reconciled_at timestamptz);
+          INSERT INTO migration.schema_migrations VALUES (1,'fixture','core','checksum',now(),1,'postgres',NULL,'1',NULL,now());
+          SQL
+          printf 'CORE_RESOLVED_COMMIT=fixture\nADMIN_RESOLVED_COMMIT=fixture\n' > .deployed-revisions
+      - name: Backup and verify complete isolated restore
+        run: |
+          export BACKUP_DIR="$RUNNER_TEMP/backup"
+          bash scripts/backup.sh
+          bundle="$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d)"
+          bash scripts/verify-backup.sh "$bundle"
+      - if: always()
+        run: |
+          docker compose down
+          docker volume rm backup_ci_data || true

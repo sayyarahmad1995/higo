@@ -16,6 +16,8 @@ bundle="$(mktemp -d "$base/cluster-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")"
 # Keep failed bundles clearly marked. Never report a partial backup as complete.
 touch "$bundle/INCOMPLETE"
 docker exec "$container" sh -ec 'printf "%s\n" "$POSTGRES_USER" "$POSTGRES_DB"' > "$bundle/identity"
+mapfile -t ids < "$bundle/identity"
+[[ ${#ids[@]} -eq 2 && "${ids[0]}" =~ ^[a-z][a-z0-9_]{0,62}$ && "${ids[1]}" =~ ^[a-z][a-z0-9_]{0,62}$ && "${ids[1]}" != postgres && "${ids[1]}" != template0 && "${ids[1]}" != template1 ]] || { echo "Unsupported database identity." >&2; exit 1; }
 docker inspect --format '{{.Image}}' "$container" > "$bundle/image-id"
 docker inspect --format '{{.Config.Image}}' "$container" > "$bundle/image-ref"
 # Includes password hashes. Treat the entire bundle as a credential.
