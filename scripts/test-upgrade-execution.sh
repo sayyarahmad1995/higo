@@ -41,7 +41,7 @@ run_case() {
  [[ "$rc" -ne 0 ]]
  [[ "$(cat "$dir/.upgrade-state/phase")" == "$phase" ]]
  [[ "$(cat "$dir/.deployed-revisions")" == old ]]
- if [[ -n "$forbidden" ]]; then ! grep -Fxq "$forbidden" "$dir/calls"; fi
+ if [[ -n "$forbidden" ]] && grep -Fxq "$forbidden" "$dir/calls"; then echo "Forbidden action executed: $forbidden" >&2; exit 1; fi
  if [[ "$fault" == kill:* ]]; then
   [[ -d "$dir/.deploy.lock" && ! -e "$dir/.upgrade-state/failure" ]]
  else
@@ -68,3 +68,10 @@ mkdir "$tmp/success"
 [[ ! -e "$tmp/success/.upgrade-state" && ! -e "$tmp/success/.deploy.lock" ]]
 [[ "$(cat "$tmp/success/.upgrade-stage/candidate-fixture/execution/phase")" == complete ]]
 diff -u <(printf '%s\n' stop quiescent capture backup verify-backup quiescent recheck candidate migrate verify-migration activate verify-candidate) "$tmp/success/calls"
+
+# Refused lock acquisition must not stop or modify another invocation's state.
+mkdir -p "$tmp/other/.deploy.lock" "$tmp/other/.upgrade-state"
+printf 'migration-started\n' > "$tmp/other/.upgrade-state/phase"
+if (cd "$tmp/other"; bash -c 'set -euo pipefail; source "$1/scripts/upgrade-execution.sh"; stop_upgrade_writers(){ touch interference; }; install_upgrade_traps; mkdir .deploy.lock; lock_owned=true' bash "$root"); then exit 1; fi
+[[ -d "$tmp/other/.deploy.lock" && ! -e "$tmp/other/interference" && ! -e "$tmp/other/.upgrade-state/failure" ]]
+[[ "$(cat "$tmp/other/.upgrade-state/phase")" == migration-started ]]

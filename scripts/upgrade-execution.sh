@@ -3,6 +3,7 @@
 # migration boundary. Keep the last entered phase for explicit diagnosis.
 state=.upgrade-state
 lock_owned=false
+execution_owned=false
 record_upgrade_phase() {
  local phase="$1"
  printf '%s\n' "$phase" > "$state/phase.tmp"
@@ -14,7 +15,7 @@ record_upgrade_phase() {
 upgrade_on_exit() {
  local rc=$? phase=unknown
  trap - EXIT INT TERM HUP
- if (( rc != 0 )) && [[ -d "$state" && ! -L "$state" ]]; then
+ if (( rc != 0 )) && [[ "$lock_owned" == true && "$execution_owned" == true && -d "$state" && ! -L "$state" ]]; then
   phase="$(cat "$state/phase" 2>/dev/null || echo unknown)"
   # No migration cancellation or database/volume deletion. If activation was
   # attempted, stop application writers even if health checks failed.
@@ -38,6 +39,7 @@ install_upgrade_traps() {
 }
 execute_upgrade() {
  mkdir "$state"
+ execution_owned=true
  printf '%s\n' "$project" > "$state/project"
  printf '%s\n' "$stage" > "$state/stage"
  cp "$stage/previous-revisions" "$stage/target-revisions" "$stage/running-containers" "$stage/image-ids" "$stage/config-checksums" "$state/"

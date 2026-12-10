@@ -8,6 +8,7 @@ source scripts/source-ref.sh
 source scripts/deployment-settings.sh
 [[ $# -eq 0 ]] || { echo "Usage: bash scripts/deploy.sh" >&2; exit 2; }
 [[ -f .env && ! -L .env ]] || { echo "Create .env from .env.example first." >&2; exit 1; }
+[[ ! -e .upgrade-state && ! -L .upgrade-state ]] || { echo "Unresolved upgrade state." >&2; exit 1; }
 mkdir .deploy.lock || { echo "Deployment lock exists; verify no installer is running." >&2; exit 1; }
 trap 'rm -f .deploy.lock/revisions; rmdir .deploy.lock' EXIT
 # Parse via Compose itself, using its environment output without displaying it.

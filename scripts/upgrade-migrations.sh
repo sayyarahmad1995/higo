@@ -73,6 +73,8 @@ upgrade_capture_database() {
  grep -Eq '^[0-9]+$' "$state/admin-count" || die "Invalid administrator count"
 }
 upgrade_recheck_database() {
+ migration_manifest "$stage/core" "$core_target" "$state/rechecked-target-plan" true || die "Candidate migration bytes changed"
+ cmp -s "$stage/target-plan" "$state/rechecked-target-plan" || die "Candidate migration plan changed"
  upgrade_read_ledger | cmp -s "$state/live-plan" - || die "Database ledger changed during backup"
  upgrade_read_full_ledger | cmp -s "$state/previous-ledger" - || die "Database ledger metadata changed during backup"
  upgrade_db_read "SELECT count(*) FROM administration.admin_accounts" | cmp -s "$state/admin-count" - || die "Administrator count changed during backup"

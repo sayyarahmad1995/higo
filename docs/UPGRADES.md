@@ -107,3 +107,13 @@ reject drift or incompatible Compose versions. Image pinning and lockfiles
 are not a guarantee of byte-identical builds. A host/daemon failure may
 require explicit recovery. The upgrade path is not formally accepted until
 the isolated authenticated rehearsal is completed.
+
+## CI scope
+
+The public deployment workflow uses synthetic Git repositories and disposable
+Docker Compose resources. It tests exact migration history validation, phase
+failure injection (including TERM and SIGKILL), build rejection, successful
+backup/restore/migration/activation, runtime database credentials and an actual
+partially committed fixture migration failure. No private Core/Admin source or
+production data is needed. These are deployment contract tests, not actual
+application authentication acceptance.

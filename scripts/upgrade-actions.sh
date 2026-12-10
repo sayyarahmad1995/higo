@@ -56,7 +56,7 @@ activate_upgrade_candidate() {
  # Preserve the entire former worktrees. Promotion uses local renames only.
  for name in core admin; do
   [[ ! -e "$stage/previous-$name" && ! -L "$stage/previous-$name" ]] || die "Previous source path already exists"
-  [[ -z "$(git -C ".sources/$name" status --porcelain --untracked-files=all)" ]] || die "Managed source changed: $name"
+  upgrade_git_clean ".sources/$name" || die "Managed source changed: $name"
   mv ".sources/$name" "$stage/previous-$name"
   mv "$stage/$name" ".sources/$name"
  done
@@ -73,7 +73,7 @@ upgrade_http_status() {
  output="$(docker exec "$id" wget -S -O /dev/null -T 10 "$url" 2>&1)" || rc=$?
  status="$(awk '/^[[:space:]]*HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/ {print $2}' <<< "$output")"
  [[ "$status" == "$expected" ]] || die "Unexpected HTTP status for $url"
- if [[ "$expected" == 2* ]]; then [[ "$rc" -eq 0 ]] || die "HTTP probe failed for $url"; fi
+ if [[ "$expected" == 2* ]]; then [[ "$rc" -eq 0 ]] || die "HTTP probe failed for $url"; else [[ "$rc" -ne 0 ]] || die "Expected HTTP rejection for $url"; fi
 }
 verify_upgrade_candidate() {
  local service id expected

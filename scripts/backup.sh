@@ -19,9 +19,11 @@ container="$(docker compose ps -q postgres)"
 [[ -n "$container" ]] || { echo "PostgreSQL is not running." >&2; exit 1; }
 project="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$container")"
 [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || exit 1
-[[ -z "$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=migrate")" ]] || { echo "Stop active migrators before backup." >&2; exit 1; }
+active_migrators="$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=migrate")"
+[[ -z "$active_migrators" ]] || { echo "Stop active migrators before backup." >&2; exit 1; }
 for service in core admin; do
- [[ -z "$(docker compose ps -q --status running "$service")" ]] || { echo "Stop Core and Admin before backup." >&2; exit 1; }
+ running_writer="$(docker compose ps -q --status running "$service")"
+ [[ -z "$running_writer" ]] || { echo "Stop Core and Admin before backup." >&2; exit 1; }
 done
 base="${BACKUP_DIR:-$HOME/.local/share/platform/backups}"
 mkdir -p "$base"

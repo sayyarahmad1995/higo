@@ -135,3 +135,11 @@ jobs:
           docker compose down
           docker rm -f backup-ci-recovered || true
           docker volume rm backup_ci_data backup_ci_recovered || true
+
+  upgrade-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise full development upgrade and partial migration failure
+        run: bash scripts/test-upgrade-integration.sh

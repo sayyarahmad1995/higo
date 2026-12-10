@@ -4,6 +4,20 @@ source scripts/source-ref.sh
 source scripts/deployment-settings.sh
 die() { echo "$*" >&2; exit 1; }
 declare -A running_ids=() running_images=() runtime_tags=() candidate_images=()
+upgrade_git_clean() {
+ local status
+ status="$(git -C "$1" status --porcelain --untracked-files=all)" || return 1
+ [[ -z "$status" ]]
+}
+upgrade_managed_sources() {
+ local name dir url old
+ for name in core admin; do
+  dir=".sources/$name"
+  if [[ "$name" == core ]]; then url="${cfg[0]}"; old="$core_old"; else url="${cfg[1]}"; old="$admin_old"; fi
+  [[ ! -L "$dir" && -d "$dir/.git" && ! -L "$dir/.git" ]] || die "Invalid managed checkout: $name"
+  [[ "$(git -C "$dir" config --get-all remote.origin.url)" == "$url" && "$(git -C "$dir" rev-parse HEAD)" == "$old" ]] && upgrade_git_clean "$dir" || die "Managed source mismatch: $name"
+ done
+}
 upgrade_validate_request() {
 [[ $# -eq 3 ]] || die "Explicit PROJECT CORE_SHA ADMIN_SHA required"
 project="$1"; core_target="$2"; admin_target="$3"
@@ -19,7 +33,9 @@ done
 }
 upgrade_preflight() {
  [[ ! -e .upgrade-state && ! -L .upgrade-state ]] || die "Unresolved upgrade state"
- [[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "Deployment tooling has local tracked changes"
+ local tooling_status
+ tooling_status="$(git status --porcelain --untracked-files=no)"
+ [[ -z "$tooling_status" ]] || die "Deployment tooling has local tracked changes"
  [[ -f config/gateway.conf && ! -L config/gateway.conf ]] || die "Missing gateway configuration"
  running_ids=(); running_images=(); runtime_tags=()
 mapfile -t revisions < .deployed-revisions
@@ -32,12 +48,7 @@ settings="$(docker compose -f compose.yaml config --environment | read_deploymen
 mapfile -t cfg <<< "$settings"
 [[ ${#cfg[@]} -eq 6 && "${cfg[3]}" == "$project" ]] || die "Project/configuration mismatch"
 volume="${cfg[2]}"
-for name in core admin; do
- dir=".sources/$name"
- if [[ "$name" == core ]]; then url="${cfg[0]}"; old="$core_old"; else url="${cfg[1]}"; old="$admin_old"; fi
- [[ ! -L "$dir" && -d "$dir/.git" ]] || die "Invalid managed checkout: $name"
- [[ "$(git -C "$dir" remote get-url origin)" == "$url" && "$(git -C "$dir" rev-parse HEAD)" == "$old" && -z "$(git -C "$dir" status --porcelain --untracked-files=all)" ]] || die "Managed source mismatch: $name"
-done
+upgrade_managed_sources
 compose=(docker compose -f compose.yaml -p "$project")
 for service in postgres core gateway admin frontend; do
  id="$("${compose[@]}" ps -q "$service")"
@@ -85,6 +96,9 @@ mkdir -p .upgrade-stage
 stage="$(mktemp -d .upgrade-stage/candidate-XXXXXXXXXXXX)"
 tag="${stage##*/}"
 printf '%s\n' "$project" > "$stage/project"
+upgrade_snapshot > "$stage/running-containers"
+sha256sum .env compose.yaml config/gateway.conf > "$stage/config-checksums"
+printf '%s\n' "$(git rev-parse HEAD)" > "$stage/tooling-revision"
 printf 'CORE_RESOLVED_COMMIT=%s\nADMIN_RESOLVED_COMMIT=%s\n' "$core_target" "$admin_target" > "$stage/target-revisions"
 cp .deployed-revisions "$stage/previous-revisions"
 for name in core admin; do
@@ -127,8 +141,8 @@ for service in core migrate admin frontend; do
  [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]] || die "Missing candidate image"
  printf '%s=%s\n' "$service" "$image" >> "$stage/image-ids"
 done
-cmp .deployed-revisions "$stage/previous-revisions"
-printf '%s\n' "$(git rev-parse HEAD)" > "$stage/tooling-revision"
+cmp -s .deployed-revisions "$stage/previous-revisions" || die "Deployed revisions changed during build"
+[[ "$(git rev-parse HEAD)" == "$(cat "$stage/tooling-revision")" ]] || die "Deployment tooling changed during build"
 upgrade_preflight
 cmp -s "$stage/running-containers" <(upgrade_snapshot) || die "Running deployment changed during build"
 sha256sum --check --status "$stage/config-checksums" || die "Configuration changed during build"
@@ -136,6 +150,7 @@ touch "$stage/PREPARED"
 }
 upgrade_validate_candidate() {
  local service id name target
+ upgrade_managed_sources
  [[ -f "$stage/PREPARED" ]] || die "Candidate is incomplete"
  cmp -s .deployed-revisions "$stage/previous-revisions" || die "Deployed revisions changed"
  sha256sum --check --status "$stage/config-checksums" || die "Configuration changed"
@@ -148,6 +163,6 @@ upgrade_validate_candidate() {
  done
  for name in core admin; do
   if [[ "$name" == core ]]; then target="$core_target"; else target="$admin_target"; fi
-  [[ "$(git -C "$stage/$name" rev-parse HEAD)" == "$target" && -z "$(git -C "$stage/$name" status --porcelain --untracked-files=all)" ]] || die "Candidate source changed: $name"
+  [[ "$(git -C "$stage/$name" rev-parse HEAD)" == "$target" ]] && upgrade_git_clean "$stage/$name" || die "Candidate source changed: $name"
  done
 }

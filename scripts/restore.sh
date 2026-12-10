@@ -36,6 +36,7 @@ mapfile -t revisions < "$bundle/deployed-revisions"
 core_ref="${BASH_REMATCH[1]}"
 [[ "${revisions[1]}" =~ ^ADMIN_RESOLVED_COMMIT=([a-f0-9]{40})$ ]] || { echo "Invalid recorded Admin revision." >&2; exit 1; }
 admin_ref="${BASH_REMATCH[1]}"
+[[ ! -e .upgrade-state && ! -L .upgrade-state ]] || { echo "Unresolved upgrade state." >&2; exit 1; }
 mkdir .deploy.lock || { echo "Deployment lock exists." >&2; exit 1; }
 trap 'rm -f .deploy.lock/revisions .deploy.lock/recovery.env; rmdir .deploy.lock' EXIT
 # Validate backup configuration before installing it locally.
