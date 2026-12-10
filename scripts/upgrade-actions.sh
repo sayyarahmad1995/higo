@@ -72,7 +72,7 @@ upgrade_http_status() {
  local id="$1" url="$2" expected="$3" output rc=0 status
  output="$(docker exec "$id" wget -S -O /dev/null -T 10 "$url" 2>&1)" || rc=$?
  status="$(awk '/^[[:space:]]*HTTP\/[0-9.]+ [0-9][0-9][0-9]( |$)/ {print $2}' <<< "$output")"
- [[ "$status" == "$expected" ]] || die "Unexpected HTTP status for $url"
+ [[ "$status" == "$expected" ]] || die "Unexpected HTTP status for $url (expected $expected; received ${status:-none}; wget exit $rc)"
  if [[ "$expected" == 2* ]]; then [[ "$rc" -eq 0 ]] || die "HTTP probe failed for $url"; else [[ "$rc" -ne 0 ]] || die "Expected HTTP rejection for $url"; fi
 }
 verify_upgrade_candidate() {

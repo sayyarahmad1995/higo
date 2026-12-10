@@ -105,6 +105,9 @@ ENV
 # to this unique CI project and is never used by the operator upgrade script.
 created_volume=true
 bash scripts/deploy.sh
+# Prove the fixture's static file is readable by the independent Nginx worker
+# before running upgrade; a private host umask must not break public assets.
+curl -fsS http://127.0.0.1:18090/ | grep -x 'fixture v1'
 cp .deployed-revisions "$tmp/old-revisions"
 cp .env "$tmp/original-env"
 postgres_id="$(docker compose ps -q postgres)"
