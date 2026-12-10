@@ -23,3 +23,7 @@ Both application Nginx instances remain containerized: Core gateway filters publ
 ## Backups
 
 See [backup and recovery](docs/BACKUP_RECOVERY.md) for the full protected database backup and isolated restore verifier. Stop application writers before backing up. Never restore over a live database.
+
+## Development upgrades
+
+See [automated development upgrades](docs/UPGRADES.md) for explicit immutable target SHAs, staged builds, verified pre-upgrade backups, forward-only migration and durable failure handling. Rehearse only on the isolated recovered stack before upgrading the primary deployment. Do not use normal Compose rebuild commands while an upgrade is in progress or unresolved.

@@ -50,6 +50,12 @@ jobs:
       - name: Test upgrade preparation argument validation
         run: bash scripts/test-upgrade-preparation.sh
 
+      - name: Test centralized migration compatibility
+        run: bash scripts/test-upgrade-migrations.sh
+
+      - name: Inject upgrade phase failures and interruption
+        run: bash scripts/test-upgrade-execution.sh
+
       - name: Test isolated recovery argument validation
         run: |
           bash scripts/test-recovery-isolation.sh

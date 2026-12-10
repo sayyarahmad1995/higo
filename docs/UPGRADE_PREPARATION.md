@@ -1,7 +1,7 @@
 # Development upgrade preparation (increment 1)
 
-Automated deployment upgrades are not yet accepted or executable end to end.
-This increment implements candidate preparation only. It uses Bash, Git and
+The full development upgrade command is documented in [UPGRADES.md](UPGRADES.md).
+This separate command implements candidate preparation only. It uses Bash, Git and
 Docker Compose, and does not stop services, run migrations, modify .env,
 change the deployed-revisions file, or replace managed source checkouts.
 
@@ -29,10 +29,4 @@ configuration repair, image cleanup, or database changes are attempted.
 Staging consumes additional disk space. Git credentials use the existing
 credential helper or SSH agent; no credentials belong in Git URLs.
 
-Next increment: durable execution state, quiescence and verified backup,
-forward-only centralized migration, candidate activation and health/security
-checks, source/revision promotion and failure handling. External writers,
-running-image provenance and configuration changes during staging must be
-addressed before execution. Do not use the candidate override to manually
-start the stack. The first end-to-end rehearsal must use the isolated recovered
-deployment, not the primary. No changes to either independent Nginx component.
+The full upgrade orchestrator performs its own preparation while holding one lock. It does not consume arbitrary previously staged candidates. Do not use the candidate override to manually start the stack. The first end-to-end rehearsal must use the isolated recovered deployment, not the primary. No changes to either independent Nginx component.

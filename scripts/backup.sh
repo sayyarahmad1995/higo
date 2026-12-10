@@ -3,9 +3,23 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-[[ $# -eq 0 ]] || { echo "Usage: bash scripts/backup.sh" >&2; exit 2; }
+if [[ $# -eq 0 ]]; then
+ [[ ! -e .upgrade-state && ! -L .upgrade-state ]] || { echo "Unresolved upgrade state; backup provenance is ambiguous." >&2; exit 1; }
+ mkdir .deploy.lock || { echo "Deployment lock exists." >&2; exit 1; }
+ trap 'rmdir .deploy.lock' EXIT
+ [[ ! -e .upgrade-state && ! -L .upgrade-state ]] || exit 1
+elif [[ $# -eq 1 && "$1" == --pre-upgrade ]]; then
+ [[ -d .deploy.lock && ! -L .deploy.lock && -d .upgrade-state && ! -L .upgrade-state && "$(cat .upgrade-state/phase)" == backup-started ]] || { echo "No active pre-upgrade backup phase." >&2; exit 1; }
+ cmp -s .deployed-revisions .upgrade-state/previous-revisions || { echo "Deployed revisions changed." >&2; exit 1; }
+else
+ echo "Usage: bash scripts/backup.sh" >&2; exit 2
+fi
+[[ -f .env && ! -L .env && -f .deployed-revisions && ! -L .deployed-revisions ]] || { echo "Missing or unsafe deployment configuration." >&2; exit 1; }
 container="$(docker compose ps -q postgres)"
 [[ -n "$container" ]] || { echo "PostgreSQL is not running." >&2; exit 1; }
+project="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$container")"
+[[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || exit 1
+[[ -z "$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=migrate")" ]] || { echo "Stop active migrators before backup." >&2; exit 1; }
 for service in core admin; do
  [[ -z "$(docker compose ps -q --status running "$service")" ]] || { echo "Stop Core and Admin before backup." >&2; exit 1; }
 done
