@@ -9,3 +9,6 @@ backups/
 .sources/
 .deploy.lock/
 .deployed-revisions
+
+.upgrade-stage/
+.upgrade-state/

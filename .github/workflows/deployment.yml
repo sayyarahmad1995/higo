@@ -47,6 +47,9 @@ jobs:
       - name: Test branch tag and commit resolution
         run: bash scripts/test-source-ref.sh
 
+      - name: Test upgrade preparation argument validation
+        run: bash scripts/test-upgrade-preparation.sh
+
       - name: Test isolated recovery argument validation
         run: |
           bash scripts/test-recovery-isolation.sh
