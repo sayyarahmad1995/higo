@@ -73,12 +73,17 @@ done
  expected="$(printf '%s\n' "${running_ids[@]}" | sort)"
  [[ "$actual" == "$expected" ]] || die "Unexpected running project containers"
  for service in core admin frontend migrate; do
-  image_tag="$("${compose[@]}" --profile tools config --images "$service")"
-  [[ "$image_tag" == "$project-$service" || "$image_tag" == "$project-$service:latest" ]] || die "Unexpected Compose image tag: $service"
-  runtime_tags[$service]="$image_tag"
+  # Build-only services have implicit project-service tags. Compose
+  # config --images can omit them or include dependency images.
+  image_tag="$project-$service"
   if [[ "$service" == migrate ]]; then
    running_images[$service]="$(docker image inspect --format '{{.Id}}' "$image_tag")"
+  else
+   local container_image
+   container_image="$(docker inspect --format '{{.Config.Image}}' "${running_ids[$service]}")"
+   [[ "$container_image" == "$image_tag" || "$container_image" == "$image_tag:latest" ]] || die "Unexpected running Compose image name: $service"
   fi
+  runtime_tags[$service]="$image_tag"
   [[ "$(docker image inspect --format '{{.Id}}' "$image_tag")" == "${running_images[$service]}" ]] || die "Current image tag differs from running image: $service"
  done
 }
