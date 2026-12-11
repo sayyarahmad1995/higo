@@ -1,0 +1,145 @@
+# Local development only. Application environment names are compatibility
+# mappings; the operator-facing contract is brand-neutral.
+name: platform
+services:
+  postgres:
+    image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
+    environment:
+      POSTGRES_DB: ${DB_NAME:?Set database name}
+      POSTGRES_USER: ${DB_USER:?Set administrator username}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set administrator password}
+    volumes:
+      - database:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-5433}:5432"
+    networks:
+      data:
+        aliases: [postgres]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+  migrate:
+    profiles: [tools]
+    build:
+      context: ${CORE_SOURCE_DIR:-../core}
+    entrypoint: ["/usr/local/bin/higo-migrate"]
+    environment:
+      HIGO_ENV: development
+      DB_HOST: postgres
+      DB_NAME: ${DB_NAME:?Set database name}
+      DB_USER: ${DB_USER:?Set administrator username}
+      DB_PASSWORD: ${DB_PASSWORD:?Set administrator password}
+      DB_CORE_USER: ${DB_CORE_USER:?Set Core username}
+      DB_CORE_PASSWORD: ${DB_CORE_PASSWORD:?Set Core password}
+      DB_ADMIN_USER: ${DB_ADMIN_USER:?Set Admin username}
+      DB_ADMIN_PASSWORD: ${DB_ADMIN_PASSWORD:?Set Admin password}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [data]
+    restart: "no"
+  core:
+    build:
+      context: ${CORE_SOURCE_DIR:-../core}
+    environment:
+      HIGO_ENV: development
+      HIGO_LISTEN_ADDR: 127.0.0.1:8080
+      DEV_GATEWAY_SOCKET: /run/platform/core.sock
+      DB_HOST: postgres
+      DB_NAME: ${DB_NAME:?Set database name}
+      DB_CORE_USER: ${DB_CORE_USER:?Set Core username}
+      DB_CORE_PASSWORD: ${DB_CORE_PASSWORD:?Set Core password}
+      HIGO_OTP_KEY: ${OTP_KEY:?Set existing OTP key}
+      HIGO_DRIVER_DOCUMENT_KEY: ${DOCUMENT_ENCRYPTION_KEY:-}
+      HIGO_CORE_GEO_READ_TOKEN: ${GEO_READ_TOKEN:-}
+      HIGO_CORE_GEO_WRITE_TOKEN: ${GEO_WRITE_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - core_socket:/run/platform
+    networks: [data]
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+  gateway:
+    image: nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+    ports:
+      - "127.0.0.1:${CORE_HTTP_PORT:-8080}:8081"
+    networks: [private]
+    depends_on:
+      core:
+        condition: service_healthy
+        restart: true
+    volumes:
+      - ./config/gateway.conf:/etc/nginx/conf.d/default.conf:ro
+      - core_socket:/run/platform:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+  admin:
+    build:
+      context: ${ADMIN_SOURCE_DIR:-../admin}
+    command: ["serve"]
+    environment:
+      HIGO_ADMIN_ENV: development
+      HIGO_ADMIN_ADDR: 0.0.0.0:8090
+      HIGO_ADMIN_ORIGIN: http://localhost:${ADMIN_HTTP_PORT:-8090}
+      DB_HOST: postgres
+      DB_NAME: ${DB_NAME:?Set database name}
+      DB_ADMIN_USER: ${DB_ADMIN_USER:?Set Admin username}
+      DB_ADMIN_PASSWORD: ${DB_ADMIN_PASSWORD:?Set Admin password}
+      HIGO_CORE_URL: http://gateway:8082
+      HIGO_CORE_HEALTH_PATH: /healthz
+      HIGO_GEOGRAPHY_DEV_ENABLED: ${GEOGRAPHY_ENABLED:-false}
+      HIGO_CORE_GEO_READ_TOKEN: ${GEO_READ_TOKEN:-}
+      HIGO_CORE_GEO_WRITE_TOKEN: ${GEO_WRITE_TOKEN:-}
+      HIGO_GOOGLE_MAPS_BROWSER_KEY: ${MAPS_BROWSER_KEY:-}
+      HIGO_CORE_REVIEW_READ_TOKEN: ${REVIEW_READ_TOKEN:-}
+      HIGO_CORE_REVIEW_DECIDE_TOKEN: ${REVIEW_WRITE_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [data, private, frontend]
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+  frontend:
+    build:
+      context: ${ADMIN_SOURCE_DIR:-../admin}/frontend
+    depends_on:
+      admin:
+        condition: service_healthy
+        restart: true
+    ports:
+      - "127.0.0.1:${ADMIN_HTTP_PORT:-8090}:80"
+    networks: [frontend]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+volumes:
+  core_socket:
+  database:
+    external: true
+    name: ${DB_VOLUME:?Set existing database volume name}
+networks:
+  data:
+  private:
+  frontend:

@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+backups/
+*.dump
+*.backup
+*.pem
+*.key
+.sources/
+.deploy.lock/
+.deployed-revisions
+
+.upgrade-stage/
+.upgrade-state/

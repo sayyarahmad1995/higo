@@ -1,0 +1,145 @@
+name: Deployment contract
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose with disposable placeholders
+        run: |
+          cp .env.example .env
+          cat >> .env <<'EOF'
+          DB_VOLUME=disposable_external_volume
+          DB_NAME=disposable
+          DB_USER=postgres
+          DB_PASSWORD=disposable
+          DB_CORE_USER=core_api
+          DB_CORE_PASSWORD=disposable-core
+          DB_ADMIN_USER=admin_api
+          DB_ADMIN_PASSWORD=disposable-admin
+          OTP_KEY=disposable-validation-only
+          EOF
+          docker compose config -q
+          docker compose config --services | sort > /tmp/services
+          printf '%s\n' admin core frontend gateway postgres | sort | diff - /tmp/services
+          docker compose --profile tools config --services | grep -x migrate
+          git check-ignore .env
+          git check-ignore .sources/core/test
+      - name: Check external volume and loopback publishing
+        run: |
+          docker compose config --format json | python3 -c 'import json,sys; c=json.load(sys.stdin); assert c["volumes"]["database"]["external"]; assert all(p["host_ip"]=="127.0.0.1" for s in c["services"].values() for p in s.get("ports",[])); assert "admin" not in c["services"]["core"].get("depends_on",{}); assert "migrate" not in c["services"]'
+      - name: Validate operator script syntax
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+          python3 -m py_compile scripts/recover-config.py
+      - name: Check independent gateway transport
+        run: |
+          docker compose config --format json | python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]; assert "network_mode" not in s["gateway"]; assert not s["core"].get("ports"); assert s["core"]["environment"]["DEV_GATEWAY_SOCKET"]=="/run/platform/core.sock"; assert s["admin"]["environment"]["HIGO_CORE_URL"]=="http://gateway:8082"; assert "private" not in s["core"]["networks"]'
+      - name: Check credential separation
+        run: |
+          docker compose --profile tools config --format json | python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]; c=s["core"]["environment"]; a=s["admin"]["environment"]; m=s["migrate"]["environment"]; assert "DB_PASSWORD" not in c and "DB_PASSWORD" not in a; assert "DB_ADMIN_PASSWORD" not in c and "DB_CORE_PASSWORD" not in a; assert all(k in m for k in ("DB_PASSWORD","DB_CORE_PASSWORD","DB_ADMIN_PASSWORD")); assert not any("NOMINATIM" in k for k in a)'
+
+      - name: Test branch tag and commit resolution
+        run: bash scripts/test-source-ref.sh
+
+      - name: Test upgrade preparation argument validation
+        run: bash scripts/test-upgrade-preparation.sh
+
+      - name: Test centralized migration compatibility
+        run: bash scripts/test-upgrade-migrations.sh
+
+      - name: Inject upgrade phase failures and interruption
+        run: bash scripts/test-upgrade-execution.sh
+
+      - name: Test isolated recovery argument validation
+        run: |
+          bash scripts/test-recovery-isolation.sh
+      - name: Test Bash-only deployment configuration
+        run: |
+          bash scripts/test-deployment-settings.sh
+          ! grep -E 'python:|docker run' scripts/deploy.sh scripts/preflight.sh
+
+  backup-restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create disposable database fixture
+        run: |
+          cp .env.example .env
+          cat >> .env <<'EOF'
+          DB_VOLUME=backup_ci_data
+          DB_NAME=backup_ci
+          DB_USER=postgres
+          DB_PASSWORD=disposable_admin
+          DB_CORE_USER=core_ci
+          DB_CORE_PASSWORD=disposable_core
+          DB_ADMIN_USER=admin_ci
+          DB_ADMIN_PASSWORD=disposable_admin_api
+          OTP_KEY=disposable
+          EOF
+          docker volume create backup_ci_data
+          docker compose up -d --wait postgres
+          docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d backup_ci <<'SQL'
+          CREATE ROLE core_owner NOLOGIN;
+          CREATE ROLE core_ci LOGIN PASSWORD 'disposable_core';
+          CREATE ROLE admin_ci LOGIN PASSWORD 'disposable_admin_api';
+          GRANT core_owner TO postgres;
+          CREATE SCHEMA core AUTHORIZATION core_owner;
+          CREATE SCHEMA administration;
+          CREATE SCHEMA migration;
+          REVOKE ALL ON SCHEMA core,administration,migration FROM PUBLIC;
+          SET ROLE core_owner;
+          CREATE TABLE core.example(id bigint GENERATED ALWAYS AS IDENTITY, value text);
+          INSERT INTO core.example(value) VALUES ('fixture');
+          GRANT SELECT ON core.example TO core_ci;
+          RESET ROLE;
+          GRANT USAGE ON SCHEMA core TO core_ci;
+          CREATE TABLE migration.schema_migrations(version bigint,name text,domain text,checksum text,applied_at timestamptz,execution_ms bigint,applied_by text,release_ref text,historical_version text,historical_checksum text,reconciled_at timestamptz);
+          INSERT INTO migration.schema_migrations VALUES (1,'fixture','core','checksum',now(),1,'postgres',NULL,'1',NULL,now());
+          SQL
+          printf 'CORE_RESOLVED_COMMIT=fixture\nADMIN_RESOLVED_COMMIT=fixture\n' > .deployed-revisions
+      - name: Backup and verify complete isolated restore
+        run: |
+          export BACKUP_DIR="$RUNNER_TEMP/backup"
+          bash scripts/backup.sh
+          bundle="$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d)"
+          bash scripts/verify-backup.sh "$bundle"
+          # Exercise persistent-volume recovery with the same trusted archive.
+          docker volume create backup_ci_recovered
+          source scripts/restore-volume.sh
+          restore_new_volume "$bundle" backup_ci_recovered "$(cat "$bundle/image-id")" postgres backup_ci
+          docker run -d --name backup-ci-recovered --network none --mount type=volume,source=backup_ci_recovered,target=/var/lib/postgresql/data "$(cat "$bundle/image-id")"
+          for i in $(seq 1 60); do
+            if docker exec backup-ci-recovered pg_isready -h 127.0.0.1 -U postgres -d backup_ci; then break; fi
+            sleep 1
+          done
+          docker exec backup-ci-recovered psql -XAt -v ON_ERROR_STOP=1 -U postgres -d backup_ci -c "SELECT count(*) FROM pg_hba_file_rules WHERE type LIKE 'host%' AND auth_method <> 'scram-sha-256'" | grep -x 0
+          docker exec -e PGPASSWORD=disposable_admin backup-ci-recovered psql -XAt -h 127.0.0.1 -U postgres -d backup_ci -c 'SELECT 1' | grep -x 1
+          docker exec -e PGPASSWORD=disposable_core backup-ci-recovered psql -XAt -h 127.0.0.1 -U core_ci -d backup_ci -c 'SELECT value FROM core.example' | grep -x fixture
+          if docker exec -e PGPASSWORD=wrong-password backup-ci-recovered psql -XAt -h 127.0.0.1 -U core_ci -d backup_ci -c 'SELECT 1' > /tmp/recovery-auth-error 2>&1; then echo 'Incorrect password accepted' >&2; exit 1; fi
+          grep -F 'password authentication failed' /tmp/recovery-auth-error
+          docker exec -e PGPASSWORD=disposable_admin_api backup-ci-recovered psql -XAt -h 127.0.0.1 -U admin_ci -d backup_ci -c 'SELECT 1' | grep -x 1
+          if docker exec -e PGPASSWORD=disposable_core backup-ci-recovered psql -XAt -h 127.0.0.1 -U core_ci -d backup_ci -c 'SELECT * FROM migration.schema_migrations'; then exit 1; fi
+          docker rm -f backup-ci-recovered
+          # A genuine privilege mismatch must still be detected.
+          sed -i '/^schema|core|/s/$/unexpected-grant/' "$bundle/inventory"
+          (cd "$bundle"; sha256sum identity image-id image-ref globals.sql database.dump inventory archive-list deployment.env deployed-revisions deployment-revision > SHA256SUMS)
+          if bash scripts/verify-backup.sh "$bundle"; then echo 'Unexpected inventory mismatch accepted' >&2; exit 1; fi
+      - if: always()
+        run: |
+          docker compose down
+          docker rm -f backup-ci-recovered || true
+          docker volume rm backup_ci_data backup_ci_recovered || true
+
+  upgrade-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise full development upgrade and partial migration failure
+        run: bash scripts/test-upgrade-integration.sh
