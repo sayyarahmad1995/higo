@@ -62,11 +62,13 @@ activate_upgrade_candidate() {
  done
  [[ "$(git -C .sources/core rev-parse HEAD)" == "$core_target" && "$(git -C .sources/admin rev-parse HEAD)" == "$admin_target" ]] || die "Source promotion mismatch"
  sync -f .
+ # Compose may reuse a stopped container despite retagging its image (e.g.
+ # image metadata differences between engines). Require replacement explicitly.
  # Do not recreate or upgrade PostgreSQL. Both Nginx definitions stay unchanged.
- "${compose[@]}" up -d --no-build --pull never --no-deps --wait --wait-timeout 120 core
+ "${compose[@]}" up -d --force-recreate --no-build --pull never --no-deps --wait --wait-timeout 120 core
  "${compose[@]}" up -d --no-build --pull never --no-deps --wait --wait-timeout 120 gateway
- "${compose[@]}" up -d --no-build --pull never --no-deps --wait --wait-timeout 120 admin
- "${compose[@]}" up -d --no-build --pull never --no-deps --wait --wait-timeout 120 frontend
+ "${compose[@]}" up -d --force-recreate --no-build --pull never --no-deps --wait --wait-timeout 120 admin
+ "${compose[@]}" up -d --force-recreate --no-build --pull never --no-deps --wait --wait-timeout 120 frontend
 }
 upgrade_http_status() {
  local id="$1" url="$2" expected="$3" output rc=0 status
@@ -84,7 +86,10 @@ verify_upgrade_candidate() {
   id="$("${compose[@]}" ps -q "$service")"
   [[ "$id" =~ ^[a-f0-9]{64}$ && "$(docker inspect --format '{{.State.Health.Status}}' "$id")" == healthy ]] || die "Unhealthy candidate service: $service"
   if [[ "$service" == gateway ]]; then expected="${running_images[gateway]}"; else expected="${candidate_images[$service]}"; fi
-  [[ "$(docker inspect --format '{{.Image}}' "$id")" == "$expected" ]] || die "Unexpected running image: $service"
+  local actual_image
+  actual_image="$(docker inspect --format '{{.Image}}' "$id")"
+  [[ "$actual_image" == "$expected" ]] || die "Unexpected running image: $service (expected $expected; actual $actual_image)"
+  if [[ "$service" != gateway ]]; then [[ "$id" != "${running_ids[$service]}" ]] || die "Candidate container was not replaced: $service"; fi
   new_ids[$service]="$id"
  done
  upgrade_http_status "${new_ids[gateway]}" http://127.0.0.1:8081/healthz 204

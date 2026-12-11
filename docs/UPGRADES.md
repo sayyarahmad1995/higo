@@ -117,3 +117,13 @@ backup/restore/migration/activation, runtime database credentials and an actual
 partially committed fixture migration failure. No private Core/Admin source or
 production data is needed. These are deployment contract tests, not actual
 application authentication acceptance.
+
+### Explicit container replacement
+
+Application activation explicitly force-recreates Core, Admin and frontend with
+no build, no pull and no dependencies. A stopped container may otherwise be
+reused by Compose after its image tag is moved. The gateway configuration and
+image remain unchanged; PostgreSQL is never recreated. Candidate verification
+requires both the exact image ID and a new application container ID. A failed
+activation retains the execution journal and requires a separately reviewed
+forward recovery; do not rerun the upgrade or clear its state.

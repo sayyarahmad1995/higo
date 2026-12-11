@@ -113,6 +113,7 @@ cp .env "$tmp/original-env"
 postgres_id="$(docker compose ps -q postgres)"
 snapshot() { docker compose ps -q | sort; }
 snapshot > "$tmp/old-containers"
+for service in core admin frontend; do docker compose ps -q "$service" > "$tmp/old-$service-id"; done
 reject_unchanged() {
  if bash scripts/upgrade.sh --external-writers-stopped "$@" > "$tmp/rejected.log" 2>&1; then echo "Unexpected upgrade success" >&2; exit 1; fi
  cmp "$tmp/old-revisions" .deployed-revisions
@@ -141,6 +142,9 @@ bash scripts/upgrade.sh --external-writers-stopped "$project" "$new_core" "$new_
 printf 'CORE_RESOLVED_COMMIT=%s\nADMIN_RESOLVED_COMMIT=%s\n' "$new_core" "$new_admin" > "$tmp/new-revisions"
 cmp "$tmp/new-revisions" .deployed-revisions
 cmp "$tmp/original-env" .env
+for service in core admin frontend; do
+ [[ "$(docker compose ps -q "$service")" != "$(cat "$tmp/old-$service-id")" ]]
+done
 [[ "$(docker compose ps -q postgres)" == "$postgres_id" ]]
 [[ "$(git -C .sources/core rev-parse HEAD)" == "$new_core" && "$(git -C .sources/admin rev-parse HEAD)" == "$new_admin" ]]
 [[ ! -e .upgrade-state && ! -e .deploy.lock ]]
