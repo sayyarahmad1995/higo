@@ -127,3 +127,13 @@ image remain unchanged; PostgreSQL is never recreated. Candidate verification
 requires both the exact image ID and a new application container ID. A failed
 activation retains the execution journal and requires a separately reviewed
 forward recovery; do not rerun the upgrade or clear its state.
+
+## Targeted Admin updates (no schema changes)
+
+For a reviewed Admin revision already compatible with the deployed Core and current database schema:
+
+```bash
+bash scripts/update-app.sh admin FULL_ADMIN_COMMIT_SHA
+```
+
+The script resolves the existing project and Core SHA, validates clean managed checkouts, stages and builds only Admin and its frontend, retains previous images/worktree, and checks that Core, gateway and PostgreSQL identities remain unchanged. Deployment revisions are written only after successful activation and HTTP/health probes. No database backup or migration is performed by this command: use the full upgrade for a Core change, schema change, or uncertain compatibility. This is not a database rollback mechanism or automatic compatibility proof. On activation failure, only Admin and frontend are stopped and the existing durable .upgrade-state journal is retained; inspect its mode (admin-only), phase and staged artifacts. Do not clear state or rerun blindly. No production rollout is authorized.

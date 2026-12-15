@@ -161,6 +161,32 @@ mapfile -t completed < <(find .upgrade-stage -path '*/execution/phase' -type f)
 backup_path="$(cat "$(dirname "${completed[0]}")/backup-path")"
 cmp "$tmp/old-revisions" "$backup_path/deployed-revisions"
 [[ -f "$backup_path/SHA256SUMS" && ! -e "$backup_path/INCOMPLETE" ]]
+# Targeted Admin-only revision: no migrator or Core/gateway/PostgreSQL restart.
+printf 'v3\n' > "$tmp/admin/version"
+printf 'fixture v3\n' > "$tmp/admin/frontend/index.html"
+git -C "$tmp/admin" add .
+git -C "$tmp/admin" commit -qm admin-only
+target_admin="$(git -C "$tmp/admin" rev-parse HEAD)"
+for service in core gateway postgres admin frontend; do docker compose ps -q "$service" > "$tmp/target-before-$service"; done
+docker compose exec -T postgres psql -XAt -U postgres -d upgrade_ci -c 'SELECT row_to_json(m)::text FROM migration.schema_migrations m ORDER BY version' > "$tmp/ledger-before"
+snapshot > "$tmp/target-before"
+if bash scripts/update-app.sh core "$new_core"; then exit 1; fi
+if bash scripts/update-app.sh admin "$new_admin"; then exit 1; fi
+cmp "$tmp/target-before" <(snapshot)
+cmp "$tmp/new-revisions" .deployed-revisions
+bash scripts/update-app.sh admin "$target_admin"
+for service in core gateway postgres; do [[ "$(docker compose ps -q "$service")" == "$(cat "$tmp/target-before-$service")" ]]; done
+for service in admin frontend; do [[ "$(docker compose ps -q "$service")" != "$(cat "$tmp/target-before-$service")" ]]; done
+cmp "$tmp/ledger-before" <(docker compose exec -T postgres psql -XAt -U postgres -d upgrade_ci -c 'SELECT row_to_json(m)::text FROM migration.schema_migrations m ORDER BY version')
+cmp "$tmp/original-env" .env
+curl -fsS http://127.0.0.1:18080/api/v1/version | grep -x v2
+curl -fsS http://127.0.0.1:18090/api/version | grep -x v3
+curl -fsS http://127.0.0.1:18090/ | grep -x 'fixture v3'
+[[ ! -e .upgrade-state && ! -e .deploy.lock ]]
+[[ "$(git -C .sources/admin rev-parse HEAD)" == "$target_admin" ]]
+new_admin="$target_admin"
+printf 'CORE_RESOLVED_COMMIT=%s\nADMIN_RESOLVED_COMMIT=%s\n' "$new_core" "$new_admin" > "$tmp/new-revisions"
+cmp "$tmp/new-revisions" .deployed-revisions
 # Actual partially committed migration failure. No candidate start, no old
 # application restart, no revision promotion, no storage deletion.
 if bash scripts/upgrade.sh --external-writers-stopped "$project" "$failed_core" "$new_admin"; then exit 1; fi
